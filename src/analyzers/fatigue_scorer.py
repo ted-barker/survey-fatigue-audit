@@ -20,6 +20,7 @@ from pathlib import Path
 # Add parent directory to path for imports
 sys.path.append(str(Path(__file__).parent.parent))
 from parsers.qualtrics import Survey, Question, Loop
+from analyzers.wording import analyze_wording, wording_penalty
 
 
 # ============================================================================
@@ -247,6 +248,12 @@ class FatigueScorer:
         density_penalty = self._calculate_density_penalty()
         total_score += density_penalty
 
+        # Wording penalty: defects in question stems and answer choices that
+        # invalidate responses regardless of fatigue. Calculated AFTER density
+        # so the density formula only sees structural HIGH issues.
+        wording_pts = self._calculate_wording_penalty()
+        total_score += wording_pts
+
         # Cap at 100
         self.report.total_score = min(total_score, 100.0)
         self.report.risk_level = self.report.get_risk_level()
@@ -270,7 +277,12 @@ class FatigueScorer:
         not isolated incidents. Penalty grows quadratically (n*(n-1)*k) so
         2→3→4→5 each hurts more than the last.
         """
-        n_high = sum(1 for i in self.report.issues if i.severity == "HIGH")
+        # Count only STRUCTURAL HIGH issues — wording defects compound
+        # differently (they invalidate responses, they don't pile fatigue).
+        n_high = sum(
+            1 for i in self.report.issues
+            if i.severity == "HIGH" and i.category != "Wording"
+        )
         if n_high <= 1:
             penalty = 0.0
         else:
@@ -288,6 +300,47 @@ class FatigueScorer:
             ),
             issues=[],
         ))
+        return penalty
+
+    def _calculate_wording_penalty(self) -> float:
+        """Penalize defective question wording (placeholders, leading stems,
+        broken scales, duplicates, etc.). These invalidate responses even
+        when respondents finish — orthogonal to cognitive fatigue but worth
+        the same kind of attention. Capped at 25 points."""
+        wording_issues = analyze_wording(self.survey)
+
+        # Convert to Issue dataclass so they appear in the unified issues list
+        # and the report formatter can render them like any other issue.
+        converted = []
+        for w in wording_issues:
+            converted.append(Issue(
+                severity=w.severity,
+                category=w.category,
+                question_id=w.question_id,
+                position=w.position,
+                description=w.description,
+                impact=w.impact,
+                recommendation=w.recommendation,
+            ))
+
+        penalty = wording_penalty(wording_issues, cap=25.0)
+
+        n_high = sum(1 for w in wording_issues if w.severity == "HIGH")
+        n_med = sum(1 for w in wording_issues if w.severity == "MEDIUM")
+        n_low = sum(1 for w in wording_issues if w.severity == "LOW")
+
+        if not wording_issues:
+            desc = "No wording defects detected"
+        else:
+            desc = f"{len(wording_issues)} wording defects (HIGH: {n_high}, MED: {n_med}, LOW: {n_low})"
+
+        self.report.category_scores.append(CategoryScore(
+            name="Wording Penalty",
+            points=penalty,
+            description=desc,
+            issues=converted,
+        ))
+        self.report.issues.extend(converted)
         return penalty
 
     def _calculate_base_load(self) -> float:

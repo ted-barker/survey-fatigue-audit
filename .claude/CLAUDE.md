@@ -126,6 +126,23 @@ From lowest to highest cognitive load:
   - 5 HIGH = +40
   - 6 HIGH = +60
 - Reported as its own "Density Penalty" category in the score breakdown.
+- **Wording HIGH issues are excluded from this count** — they roll up under the Wording Penalty so the two categories don't double-count.
+
+**Wording Defects (separate from fatigue, equally invalidating):**
+
+Even a perfectly-paced survey produces garbage data if the questions are written badly. The audit detects per-question wording defects and adds a capped (max 25) **Wording Penalty** category:
+
+- **Placeholder stems / choices** — "Click to write the question text", empty stems (HIGH, +5)
+- **Leading / loaded language** — "Why is X the best…", "Don't you think…" (HIGH, +4)
+- **Double-barrelled stems** — "I love cooking AND baking" (HIGH, +3)
+- **Duplicate choices** — same value listed twice splits responses (HIGH, +3)
+- **Broken Yes/No** — yes/no-shaped question missing Yes or No (HIGH, +4)
+- **Mixed labels + numbers on a scale** — "A bit", "1", "2", "Really great" (HIGH, +4)
+- **Agree/Disagree only** — no neutral midpoint or degrees (MEDIUM, +2)
+- **Missing time anchor** — "How often do you X?" with no per-week/month/year (MEDIUM, +2)
+- **Singular framing on multi-answer** — "favourite X" rendered as CATA (MEDIUM, +2)
+- **Vague stems** — "Elaborate.", "Comments?", short stems that don't stand alone (MEDIUM, +2)
+- **Stray HTML entities** / missing question mark (LOW, +0.5)
 
 **Special Cases:**
 - Attention checks in loops = high risk of false failures
@@ -172,7 +189,7 @@ Composite score calculated from multiple factors:
 
 ```
 Total Score = Base Load + Position Multiplier + Cluster Penalties + Loop Penalties
-            + Grid Complexity + Density Penalty - Skip Logic Bonus
+            + Grid Complexity + Density Penalty + Wording Penalty - Skip Logic Bonus
 
 Where:
 - Base Load = Sum of individual question cognitive load scores (with size-based escalation
