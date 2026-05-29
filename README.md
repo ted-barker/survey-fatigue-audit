@@ -1,316 +1,123 @@
-# Survey & Statistical Power Planning
+# Survey Fatigue Audit
 
-**Interactive dashboard for calculating statistical power requirements and survey sample size planning.**
+Audit existing surveys (Qualtrics QSF and similar) for two orthogonal quality problems:
 
-Single-page application showing mathematical relationships between survey efficiency and statistical power.
+1. **Cognitive fatigue** — structural patterns that drive drop-off (loops, grids, long ranks, essay clusters, position effects)
+2. **Wording defects** — question-level flaws that invalidate responses even if respondents finish (placeholders, leading stems, broken scales, double-barrels, duplicate choices)
 
----
-
-## Features
-
-- 📊 **Statistical Power Calculators** - 14 test types covering parametric, non-parametric, and regression models
-- 🔢 **Survey Sample Planning** - CTR and drop-off rate calculations
-- 🧮 **Visual Mathematics** - Equation showing how components multiply together
-- ⚡ **Real-Time Calculation** - Three-column layout with instant updates
-- 🎛️ **Quick Presets** - Small/Medium/Large effect size buttons
-- 🎨 **Professional UI** - Clean design with Plotly visualizations
+Produces a **0–100 fatigue risk score** (lower = better), a category breakdown, an issue list with severities, and a prioritised fix list.
 
 ---
 
-## Quick Start
-
-### 1. Install
+## Quick start
 
 ```bash
-# Clone repository
-git clone https://github.com/ted-barker/survey-power-planning.git
-cd survey-power-planning
-
-# Install dependencies
+git clone https://github.com/ted-barker/survey-fatigue-audit.git
+cd survey-fatigue-audit
 pip install -r requirements.txt
+
+python analyze_survey.py path/to/your-survey.qsf
 ```
 
-### 2. Launch Dashboard
-
-```bash
-streamlit run app.py
-```
-
-The dashboard will open in your browser at `http://localhost:8501`
+Output: full audit report to stdout. Optionally write a Markdown report to `data/outputs/`.
 
 ---
 
-## How It Works
-
-The dashboard calculates how many survey invitations you need to send based on:
-
-### Three Components
-
-**1. Survey Sample (Column 1)**
-- CTR (Click-Through Rate): % who click your invitation link
-- Drop-off Rate: % who start but don't finish
-- Calculates overall conversion rate
-
-**2. Statistical Power (Column 2)**
-- Select test type (t-test, ANOVA, regression, etc.)
-- Choose effect size (Small/Medium/Large)
-- Set desired power (typically 80%)
-- Calculates required sample size
-
-**3. Final Estimate (Column 3)**
-- Shows total invitations needed
-- Displays expected sample size
-- Shows conversion rate
-
-### The Math
+## Score interpretation
 
 ```
-CTR Multiplier × Drop-off Multiplier × Statistical Requirement = Total Invitations
+ 0 ─────── 25 ─────── 50 ─────── 75 ─────── 100
+LOW      MODERATE    HIGH      EXTREME   CRITICAL
+✅         ⚠️         🔴         ❌         💀
 ```
 
-**Example:**
-- CTR: 5% (×20 multiplier)
-- Drop-off: 30% (×1.43 multiplier)
-- Statistical requirement: 128 participants
-- **Result: 128 × 20 × 1.43 = 3,657 invitations**
+**Lower score = less fatigue = better design.**
+
+| Score | Risk | Action |
+|---|---|---|
+| 0–25 | ✅ LOW | Launch immediately |
+| 26–50 | ⚠️ MODERATE | Review and optimise |
+| 51–75 | 🔴 HIGH | Major revisions needed |
+| 76–100 | ❌ CRITICAL | Complete overhaul |
 
 ---
 
-## Statistical Tests Supported
+## What it detects
 
-### Comparing Means
-- **Independent t-test** - Compare 2 groups
-- **Paired t-test** - Before/after within same people
-- **ANOVA** - Compare 3+ groups
+### Structural fatigue
 
-### Non-Parametric (Rank-Based)
-- **Mann-Whitney U** - Compare 2 groups using ranks (alternative to t-test)
-- **Wilcoxon Signed-Rank** - Compare paired observations using ranks
-- **Kruskal-Wallis H** - Compare 3+ groups using ranks (alternative to ANOVA)
-- **Friedman Test** - Compare repeated measures using ranks
+- **Question type load** — single-choice (5) → CATA (15) → matrix (30) → rank (35) → essay (50)
+- **Size escalation** — RankOrder >5 items adds +8 per extra (O(n²) comparisons); CATA >5 options adds +3 per extra
+- **Position penalty** — high-load questions in late slots (Q11+ ×1.2, Q21+ ×1.5, Q31+ ×2.0)
+- **Loop penalty** — iterations × questions × avg load; open-ended in a loop is the worst pattern
+- **Cluster penalty** — 3+ high-load questions in a row
+- **Grid complexity** — matrix cell count (>50 = HIGH, >35 = MEDIUM)
+- **Density penalty** — structural HIGH issues compound: `n × (n-1) × 2`. 6 HIGH issues = +60.
+- **Skip logic bonus** — DisplayLogic / branching reduces the effective score
 
-### Regression & Correlation
-- **Multiple Regression** - Predict from multiple variables
-- **Correlation** - Relationship between 2 variables
-- **Logistic Regression** - Predict yes/no outcomes
-- **Ordinal Regression** - Predict ordered categories (e.g., Likert scales)
-- **Multinomial Regression** - Predict unordered categories
+### Wording defects
 
-### Proportions
-- **Chi-Square** - Association between categories
-- **Proportions** - Compare percentages
+| Defect | Severity | Impact |
+|---|---|---|
+| Placeholder stem ("Click to write…") | HIGH | +5 |
+| Placeholder choices | HIGH | +4 |
+| Leading / loaded language | HIGH | +4 |
+| Double-barrelled stem ("X and Y") | HIGH | +3 |
+| Duplicate choice value | HIGH | +3 |
+| Broken Yes/No (missing Yes or No) | HIGH | +4 |
+| Mixed labels + numbers on a scale | HIGH | +4 |
+| Agree/Disagree only (no midpoint) | MEDIUM | +2 |
+| Missing time anchor on "How often" | MEDIUM | +2 |
+| Singular framing on multi-answer | MEDIUM | +2 |
+| Vague stem ("Elaborate.") | MEDIUM | +2 |
+| Stray HTML entities | LOW | +0.5 |
+| Missing question mark | LOW | +0.5 |
 
-### Advanced
-- **Segment Analysis** - Compare pre-defined segments (e.g., personas) with known prevalence
+Wording penalty is capped at 25. Wording HIGHs are excluded from the structural Density Penalty so the two don't double-count.
 
 ---
 
-## Usage Examples
-
-### Example 1: A/B Test Planning
-
-**Scenario:** Test two design variants
+## Project structure
 
 ```
-Survey Sample:
-- CTR: 5% (email with incentive)
-- Drop-off: 25% (standard survey)
-- Conversion: 3.75%
-
-Statistical Power:
-- Test: Independent t-test
-- Effect: Medium (0.5)
-- Power: 80%
-- Required: 128 participants
-
-Final Estimate:
-- Send 3,413 invitations
-- Expect 128 completions
-```
-
-### Example 2: Segment Comparison
-
-**Scenario:** Compare 3 user personas (40%/40%/20% split)
-
-```
-Survey Sample:
-- CTR: 8% (in-app survey)
-- Drop-off: 20% (short survey)
-- Conversion: 6.4%
-
-Statistical Power:
-- Test: Segment Analysis
-- 3 segments: 40%, 40%, 20%
-- Effect: Medium (0.25)
-- Power: 80%
-- Required: 159 participants
-
-Final Estimate:
-- Send 2,484 invitations
-- Expect 159 completions (64/64/32 per segment)
-```
-
-### Example 3: Regression Study
-
-**Scenario:** Predict satisfaction from 5 factors
-
-```
-Survey Sample:
-- CTR: 3% (cold email list)
-- Drop-off: 35% (complex survey)
-- Conversion: 1.95%
-
-Statistical Power:
-- Test: Multiple Regression
-- Predictors: 5
-- Effect: Medium (0.15)
-- Power: 80%
-- Required: 92 participants
-
-Final Estimate:
-- Send 4,718 invitations
-- Expect 92 completions
+survey-fatigue-audit/
+├── analyze_survey.py              # CLI entry point
+├── src/
+│   ├── parsers/qualtrics.py       # QSF parser
+│   └── analyzers/
+│       ├── fatigue_scorer.py      # Structural scoring engine
+│       ├── wording.py             # Wording-defect analyzer
+│       └── report_formatter.py    # Console report
+├── data/
+│   ├── sample-surveys/            # Example QSFs
+│   └── outputs/                   # Generated audit reports
+├── docs/                          # Glossary, methodology
+└── .claude/CLAUDE.md              # Source of truth for scoring rules
 ```
 
 ---
 
-## Understanding the Results
+## Why fatigue audits matter
 
-### CTR (Click-Through Rate)
+**Research evidence:**
+- Walr study (UK, n=1,000): "Don't know" responses rose 50% by loop iteration 3
+- Variance collapse: respondents give the same answer repeatedly during fatigue
+- Drop-off is concentrated early, not linear
 
-**Typical ranges:**
-- No incentive: ~1%
-- Standard email: 2-5%
-- With incentive: 5-10%
-- In-app/intercept: 100% (no email link)
-
-**Impact:** Low CTR has the biggest multiplier effect. Improving CTR from 2% to 5% cuts invitations needed by 60%.
-
-### Drop-off Rate
-
-**Typical ranges:**
-- Simple survey (<10 min): 15-20%
-- Standard survey (10-15 min): 20-30%
-- Complex survey (>15 min): 30-40%
-
-**Impact:** High drop-off compounds with low CTR. Both together create the overall conversion penalty.
-
-### Effect Size
-
-**What it means:**
-- **Small (0.2)**: Subtle difference, hard to detect, needs large sample
-- **Medium (0.5)**: Moderate difference, typical in research
-- **Large (0.8)**: Obvious difference, easier to detect, needs smaller sample
-
-**Be realistic:** Using "large" when your real effect is "small" leaves you underpowered.
-
----
-
-## Visual Equation Explained
-
-The dashboard shows:
-
-```
-×20 (CTR) × ×1.43 (Drop-off) × 128 (Statistical) = 3,657 (Total)
-```
-
-**Reading this:**
-1. **×20 from CTR**: Only 5% click, so you need 20× more invitations than starters
-2. **×1.43 from Drop-off**: Only 70% complete, so you need 1.43× more starters than completions
-3. **128 from Statistical Power**: Your test needs 128 completed responses
-4. **= 3,657 Total**: Multiply all three together
-
-**The key insight:** Survey inefficiency (CTR and drop-off) amplifies your statistical requirement.
-
----
-
-## Project Structure
-
-```
-survey-power-planning/
-├── app.py                              # Main Streamlit dashboard
-├── src/power/
-│   ├── calculators/
-│   │   ├── means.py                   # t-tests, ANOVA
-│   │   ├── regression.py              # Regression, correlation
-│   │   ├── proportions.py             # Chi-square, proportions
-│   │   └── segments.py                # Segment analysis
-│   ├── visualizations/
-│   │   ├── power_curves.py            # Power vs sample plots
-│   │   └── sensitivity.py             # Sensitivity analysis
-│   ├── integrations/
-│   │   ├── dropoff.py                 # Survey funnel calculations
-│   │   └── optimizer.py               # Optimization suggestions
-│   └── agent.py                        # Conversational interface
-├── notebooks/
-│   ├── 00-power-planning.ipynb        # Tutorial notebook
-│   └── 04-optimize-design.ipynb       # Integrated workflow
-├── tests/power/                        # Unit tests
-├── docs/                               # Additional documentation
-└── requirements.txt
-```
-
----
-
-## Requirements
-
-- Python 3.8+
-- streamlit
-- numpy
-- pandas
-- scipy
-- statsmodels
-- pingouin
-- plotly
-
-All dependencies listed in `requirements.txt`
-
----
-
-## Optional: Use Jupyter Notebooks
-
-Alternative to the dashboard - use notebooks for analysis:
-
-```bash
-jupyter notebook
-```
-
-Open `notebooks/00-power-planning.ipynb` for interactive examples.
-
----
-
-## Contributing
-
-Contributions welcome! Areas for improvement:
-
-- Additional statistical tests (SEM, multilevel models, etc.)
-- More visualization options
-- Export functionality (PDF reports)
-- Integration with survey platforms
-
----
-
-## License
-
-MIT License
+**Frameworks used:**
+- BRUSO model (Brief, Relevant, Unambiguous, Specific, Objective)
+- Fatigue hierarchy by question type
+- Six strategies to reduce fatigue: cut loops, front-load, skip logic, randomise, break up multi-selects, manage perceived value
 
 ---
 
 ## Citation
 
-If you use this tool in research:
-
 ```bibtex
-@software{survey_power_planning,
-  title = {Survey & Statistical Power Planning Tool},
+@software{survey_fatigue_audit,
+  title = {Survey Fatigue Audit},
   author = {Barker, Ted},
   year = {2026},
-  url = {https://github.com/ted-barker/survey-power-planning}
+  url = {https://github.com/ted-barker/survey-fatigue-audit}
 }
 ```
-
----
-
-## Contact
-
-Questions or feedback? Open an issue on GitHub.
